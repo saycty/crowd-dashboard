@@ -19,4 +19,8 @@ The API base URL defaults to the staging host. Override it with `VITE_API_URL` (
 - Analytics use today (local midnight until now) and compare against the same window yesterday.
 - Entries cover the last 7 days, 20 per page.
 - Socket events listened to: `live_occupancy` and `alert`.
-- Static hosts need an SPA fallback to `index.html` so deep links like `/entries` work.
+- Uses hash routing (`#/entries`), so it works on any static host without rewrite rules.
+
+## Deploy
+
+Pushing to `main` runs `.github/workflows/ci.yml`: it builds the app and publishes it to GitHub Pages. In the repo settings, set Pages > Source to "GitHub Actions" once.

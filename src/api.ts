@@ -18,7 +18,7 @@ async function request<T>(path: string, init: RequestInit = {}, auth = true): Pr
   if (res.status === 401 && token) {
     // token expired or invalid, send the user back to login
     clearToken()
-    if (window.location.pathname !== '/login') window.location.assign('/login')
+    if (window.location.hash !== '#/login') window.location.hash = '#/login'
   }
   if (!res.ok) throw new Error(`Request failed (${res.status})`)
   return res.json()
