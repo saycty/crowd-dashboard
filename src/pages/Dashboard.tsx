@@ -92,11 +92,14 @@ export default function Dashboard() {
 
   return (
     <>
-      <div className="row">
+      <div className="row page-header">
         <h2>Overview</h2>
-        <select value={siteId ?? ''} onChange={(e) => { localStorage.setItem('cms_site', e.target.value); setSiteId(e.target.value) }}>
-          {sites.map((s) => <option key={s.siteId} value={s.siteId}>{s.name}</option>)}
-        </select>
+        <label className="site-picker">
+          <span className="muted">Site</span>
+          <select value={siteId ?? ''} onChange={(e) => { localStorage.setItem('cms_site', e.target.value); setSiteId(e.target.value) }}>
+            {sites.map((s) => <option key={s.siteId} value={s.siteId}>{s.name}</option>)}
+          </select>
+        </label>
       </div>
       {error && <p className="banner">{error}</p>}
 
