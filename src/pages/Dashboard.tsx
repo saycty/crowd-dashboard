@@ -38,6 +38,7 @@ export default function Dashboard() {
   const [occ, setOcc] = useState<{ time: string; value: number }[]>([])
   const [demo, setDemo] = useState<{ time: string; male: number; female: number }[]>([])
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
   const live = useLive(siteId)
 
   useEffect(() => {
@@ -50,38 +51,44 @@ export default function Dashboard() {
     if (!siteId) return
     let cancelled = false
     setError('')
+    setLoading(true)
     const start = new Date().setHours(0, 0, 0, 0)
     const now = Date.now()
     const dayBefore = (ms: number) => { const d = new Date(ms); d.setDate(d.getDate() - 1); return d.getTime() }
     const today: Range = { siteId, fromUtc: start, toUtc: now }
     const yesterday: Range = { siteId, fromUtc: dayBefore(start), toUtc: dayBefore(now) }
 
-    Promise.all([
+    const calls = [
       getFootfall(today), getFootfall(yesterday), getDwell(today), getDwell(yesterday),
       getOccupancy(today), getDemographics(today),
-    ])
-      .then(([f, pf, d, pd, o, g]) => {
-        if (cancelled) return
-        setStats({
-          footfall: f.footfall, prevFootfall: pf.footfall,
-          dwell: d.avgDwellMinutes, prevDwell: pd.avgDwellMinutes,
-        })
-        setOcc(firstArray(o).map((b) => ({
-          time: hhmm(bucketTime(b)),
-          value: Math.round(b.avgOccupancy ?? b.avg ?? b.occupancy ?? b.count ?? 0),
-        })))
-        setDemo(firstArray(g).map((b) => ({
-          time: hhmm(bucketTime(b)), male: b.male ?? 0, female: b.female ?? 0,
-        })))
+    ] as const
+    // settle each call on its own so one slow or failing endpoint doesn't blank the rest
+    Promise.allSettled(calls).then(([f, pf, d, pd, o, g]) => {
+      if (cancelled) return
+      setLoading(false)
+      const val = <T,>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.value : null)
+      setStats({
+        footfall: val(f)?.footfall ?? null, prevFootfall: val(pf)?.footfall ?? null,
+        dwell: val(d)?.avgDwellMinutes ?? null, prevDwell: val(pd)?.avgDwellMinutes ?? null,
       })
-      .catch(() => !cancelled && setError('Could not load analytics'))
+      const ob = val(o), gb = val(g)
+      if (ob) setOcc(firstArray(ob).map((b) => ({
+        time: hhmm(bucketTime(b)),
+        value: Math.round(b.avgOccupancy ?? b.avg ?? b.occupancy ?? b.count ?? 0),
+      })))
+      if (gb) setDemo(firstArray(gb).map((b) => ({
+        time: hhmm(bucketTime(b)), male: b.male ?? 0, female: b.female ?? 0,
+      })))
+      const failed = [f, d, o, g].filter((r) => r.status === 'rejected').length
+      if (failed) setError(`${failed} of 4 analytics requests failed or timed out. The server may be slow, try again in a moment.`)
+    })
     return () => { cancelled = true }
   }, [siteId])
 
   const total = demo.reduce((a, b) => ({ male: a.male + b.male, female: a.female + b.female }), { male: 0, female: 0 })
   const pie = [{ name: 'Male', value: total.male }, { name: 'Female', value: total.female }]
   const liveNow = live.occupancy ?? occ[occ.length - 1]?.value ?? null
-  const show = (n: number | null, unit = '') => (n == null ? '—' : `${Math.round(n)}${unit}`)
+  const show = (n: number | null, unit = '') => (n == null ? (loading ? '…' : '—') : `${Math.round(n)}${unit}`)
 
   return (
     <>
@@ -91,7 +98,7 @@ export default function Dashboard() {
           {sites.map((s) => <option key={s.siteId} value={s.siteId}>{s.name}</option>)}
         </select>
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="banner">{error}</p>}
 
       <div className="grid3">
         <Stat label="Live occupancy" value={show(liveNow)} delta={null} />
@@ -102,6 +109,7 @@ export default function Dashboard() {
       <div className="grid2">
         <div className="card">
           <h3>Occupancy today</h3>
+          {!occ.length && <p className="empty">{loading ? 'Loading…' : 'No occupancy data for today'}</p>}
           <ResponsiveContainer width="100%" height={260}>
             <AreaChart data={occ}>
               <CartesianGrid strokeDasharray="3 3" />
@@ -112,6 +120,7 @@ export default function Dashboard() {
         </div>
         <div className="card">
           <h3>Demographics today</h3>
+          {!demo.length && <p className="empty">{loading ? 'Loading…' : 'No demographics data for today'}</p>}
           <ResponsiveContainer width="100%" height={260}>
             <LineChart data={demo}>
               <CartesianGrid strokeDasharray="3 3" />
@@ -126,6 +135,7 @@ export default function Dashboard() {
       <div className="grid2">
         <div className="card">
           <h3>Gender split</h3>
+          {!demo.length && <p className="empty">{loading ? 'Loading…' : 'No data'}</p>}
           <ResponsiveContainer width="100%" height={220}>
             <PieChart>
               <Pie data={pie} dataKey="value" nameKey="name" label>
