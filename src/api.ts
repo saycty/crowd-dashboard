@@ -14,6 +14,7 @@ async function request<T>(path: string, init: RequestInit = {}, auth = true): Pr
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
+    signal: AbortSignal.timeout(20_000),
   })
   if (res.status === 401 && token) {
     // token expired or invalid, send the user back to login
