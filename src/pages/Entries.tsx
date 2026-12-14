@@ -1,0 +1,49 @@
+import { useEffect, useState } from 'react'
+import { EntriesPage, getEntries, getSites } from '../api'
+
+const DAY = 86_400_000
+
+export default function Entries() {
+  const [page, setPage] = useState(1)
+  const [data, setData] = useState<EntriesPage>()
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    setError('')
+    getSites()
+      .then((s) => getEntries({ siteId: s[0].siteId, fromUtc: Date.now() - 7 * DAY, toUtc: Date.now() }, page))
+      .then(setData)
+      .catch(() => setError('Could not load entries'))
+  }, [page])
+
+  return (
+    <>
+      <h2>Crowd Entries</h2>
+      {error && <p className="error">{error}</p>}
+      <div className="card table-wrap">
+        <table>
+          <thead>
+            <tr><th>Name</th><th>Gender</th><th>Zone</th><th>Entry</th><th>Exit</th><th>Dwell</th></tr>
+          </thead>
+          <tbody>
+            {data?.records.map((r, i) => (
+              <tr key={r.personId + i}>
+                <td>{r.personName}</td>
+                <td>{r.gender ?? '—'}</td>
+                <td>{r.zoneName}</td>
+                <td>{r.entryLocal}</td>
+                <td>{r.exitLocal ?? 'Still inside'}</td>
+                <td>{r.dwellMinutes != null ? `${Math.round(r.dwellMinutes)} min` : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="row pager">
+        <button disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+        <span>Page {page} of {data?.totalPages ?? 1}</span>
+        <button disabled={!data || page >= data.totalPages} onClick={() => setPage(page + 1)}>Next</button>
+      </div>
+    </>
+  )
+}
