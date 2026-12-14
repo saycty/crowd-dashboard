@@ -8,13 +8,23 @@ export default function Entries() {
   const [data, setData] = useState<EntriesPage>()
   const [error, setError] = useState('')
 
+  const [siteId, setSiteId] = useState<string>()
+
   useEffect(() => {
-    setError('')
     getSites()
-      .then((s) => getEntries({ siteId: s[0].siteId, fromUtc: Date.now() - 7 * DAY, toUtc: Date.now() }, page))
-      .then(setData)
-      .catch(() => setError('Could not load entries'))
-  }, [page])
+      .then((s) => setSiteId(localStorage.getItem('cms_site') ?? s[0]?.siteId))
+      .catch(() => setError('Could not load sites'))
+  }, [])
+
+  useEffect(() => {
+    if (!siteId) return
+    let cancelled = false
+    setError('')
+    getEntries({ siteId, fromUtc: Date.now() - 7 * DAY, toUtc: Date.now() }, page)
+      .then((d) => !cancelled && setData(d))
+      .catch(() => !cancelled && setError('Could not load entries'))
+    return () => { cancelled = true }
+  }, [siteId, page])
 
   return (
     <>

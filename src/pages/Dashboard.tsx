@@ -6,16 +6,14 @@ import {
 import { getDemographics, getDwell, getFootfall, getOccupancy, getSites, Range, Site } from '../api'
 import { useLive } from '../live'
 
-const DAY = 86_400_000
-
 // The brief doesn't pin down the bucket field names, so read the common ones.
 const firstArray = (d: unknown): Record<string, any>[] =>
-  Array.isArray(d) ? d : (Object.values(d as object).find(Array.isArray) as any[]) ?? []
+  Array.isArray(d) ? d : d && typeof d === 'object' ? (Object.values(d).find(Array.isArray) as any[]) ?? [] : []
 const bucketTime = (b: Record<string, any>) => b.fromUtc ?? b.hourUtc ?? b.utc ?? b.timestamp ?? b.hour
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-function change(now: number, before: number) {
-  if (!before) return null
+function change(now: number | null, before: number | null) {
+  if (now == null || !before) return null
   return Math.round(((now - before) / before) * 100)
 }
 
@@ -36,7 +34,7 @@ function Stat({ label, value, delta }: { label: string; value: string; delta: nu
 export default function Dashboard() {
   const [sites, setSites] = useState<Site[]>([])
   const [siteId, setSiteId] = useState<string>()
-  const [stats, setStats] = useState({ footfall: 0, prevFootfall: 0, dwell: 0, prevDwell: 0 })
+  const [stats, setStats] = useState<{ footfall: number | null; prevFootfall: number | null; dwell: number | null; prevDwell: number | null }>({ footfall: null, prevFootfall: null, dwell: null, prevDwell: null })
   const [occ, setOcc] = useState<{ time: string; value: number }[]>([])
   const [demo, setDemo] = useState<{ time: string; male: number; female: number }[]>([])
   const [error, setError] = useState('')
@@ -44,22 +42,26 @@ export default function Dashboard() {
 
   useEffect(() => {
     getSites()
-      .then((s) => { setSites(s); setSiteId(s[0]?.siteId) })
+      .then((s) => { setSites(s); setSiteId(localStorage.getItem('cms_site') ?? s[0]?.siteId) })
       .catch(() => setError('Could not load sites'))
   }, [])
 
   useEffect(() => {
     if (!siteId) return
+    let cancelled = false
+    setError('')
     const start = new Date().setHours(0, 0, 0, 0)
     const now = Date.now()
+    const dayBefore = (ms: number) => { const d = new Date(ms); d.setDate(d.getDate() - 1); return d.getTime() }
     const today: Range = { siteId, fromUtc: start, toUtc: now }
-    const yesterday: Range = { siteId, fromUtc: start - DAY, toUtc: now - DAY }
+    const yesterday: Range = { siteId, fromUtc: dayBefore(start), toUtc: dayBefore(now) }
 
     Promise.all([
       getFootfall(today), getFootfall(yesterday), getDwell(today), getDwell(yesterday),
       getOccupancy(today), getDemographics(today),
     ])
       .then(([f, pf, d, pd, o, g]) => {
+        if (cancelled) return
         setStats({
           footfall: f.footfall, prevFootfall: pf.footfall,
           dwell: d.avgDwellMinutes, prevDwell: pd.avgDwellMinutes,
@@ -72,27 +74,29 @@ export default function Dashboard() {
           time: hhmm(bucketTime(b)), male: b.male ?? 0, female: b.female ?? 0,
         })))
       })
-      .catch(() => setError('Could not load analytics'))
+      .catch(() => !cancelled && setError('Could not load analytics'))
+    return () => { cancelled = true }
   }, [siteId])
 
   const total = demo.reduce((a, b) => ({ male: a.male + b.male, female: a.female + b.female }), { male: 0, female: 0 })
   const pie = [{ name: 'Male', value: total.male }, { name: 'Female', value: total.female }]
-  const liveNow = live.occupancy ?? occ[occ.length - 1]?.value ?? 0
+  const liveNow = live.occupancy ?? occ[occ.length - 1]?.value ?? null
+  const show = (n: number | null, unit = '') => (n == null ? '—' : `${Math.round(n)}${unit}`)
 
   return (
     <>
       <div className="row">
         <h2>Overview</h2>
-        <select value={siteId ?? ''} onChange={(e) => setSiteId(e.target.value)}>
+        <select value={siteId ?? ''} onChange={(e) => { localStorage.setItem('cms_site', e.target.value); setSiteId(e.target.value) }}>
           {sites.map((s) => <option key={s.siteId} value={s.siteId}>{s.name}</option>)}
         </select>
       </div>
       {error && <p className="error">{error}</p>}
 
       <div className="grid3">
-        <Stat label="Live occupancy" value={String(liveNow)} delta={null} />
-        <Stat label="Today's footfall" value={String(stats.footfall)} delta={change(stats.footfall, stats.prevFootfall)} />
-        <Stat label="Avg dwell time" value={`${Math.round(stats.dwell)} min`} delta={change(stats.dwell, stats.prevDwell)} />
+        <Stat label="Live occupancy" value={show(liveNow)} delta={null} />
+        <Stat label="Today's footfall" value={show(stats.footfall)} delta={change(stats.footfall, stats.prevFootfall)} />
+        <Stat label="Avg dwell time" value={show(stats.dwell, ' min')} delta={change(stats.dwell, stats.prevDwell)} />
       </div>
 
       <div className="grid2">
@@ -136,7 +140,7 @@ export default function Dashboard() {
           {live.alerts.length === 0 && <p className="muted">Waiting for activity…</p>}
           <ul className="alerts">
             {live.alerts.map((a) => (
-              <li key={a.at} className={a.severity}>
+              <li key={a.id} className={a.severity}>
                 <strong>{a.action}</strong> · {a.zoneName} <span className="muted">{hhmm(a.at)}</span>
               </li>
             ))}
