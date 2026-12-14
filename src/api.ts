@@ -6,8 +6,8 @@ export const getToken = () => localStorage.getItem(TOKEN_KEY)
 export const setToken = (t: string) => localStorage.setItem(TOKEN_KEY, t)
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY)
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken()
+async function request<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
+  const token = auth ? getToken() : null
   const res = await fetch(API_URL + path, {
     ...init,
     headers: {
@@ -18,17 +18,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (res.status === 401 && token) {
     // token expired or invalid, send the user back to login
     clearToken()
-    window.location.assign('/login')
+    if (window.location.pathname !== '/login') window.location.assign('/login')
   }
   if (!res.ok) throw new Error(`Request failed (${res.status})`)
   return res.json()
 }
 
-const post = <T,>(path: string, body: unknown) =>
-  request<T>(path, { method: 'POST', body: JSON.stringify(body) })
+const post = <T,>(path: string, body: unknown, auth = true) =>
+  request<T>(path, { method: 'POST', body: JSON.stringify(body) }, auth)
 
 export async function login(email: string, password: string) {
-  const data = await post<Record<string, unknown>>('/api/auth/login', { email, password })
+  const data = await post<Record<string, unknown>>('/api/auth/login', { email, password }, false)
   const token = data.token ?? data.accessToken ?? data.jwt
   if (typeof token !== 'string') throw new Error('No token in login response')
   setToken(token)
