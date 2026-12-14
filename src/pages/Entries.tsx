@@ -29,7 +29,9 @@ export default function Entries() {
   return (
     <>
       <h2>Crowd Entries</h2>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="banner">{error}</p>}
+      {!data && !error && <p className="empty">Loading…</p>}
+      {data && data.records.length === 0 && <p className="empty">No entries in the last 7 days</p>}
       <div className="card table-wrap">
         <table>
           <thead>
