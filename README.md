@@ -19,4 +19,4 @@ The API base URL defaults to the staging host. Override it with `VITE_API_URL` (
 - Analytics use today (local midnight until now) and compare against the same window yesterday.
 - Entries cover the last 7 days, 20 per page.
 - Socket events listened to: `live_occupancy` and `alert`.
-- Static host needs an SPA fallback to `index.html` (Netlify/Vercel config below is not needed for Vercel's Vite preset).
+- Static hosts need an SPA fallback to `index.html` so deep links like `/entries` work.
